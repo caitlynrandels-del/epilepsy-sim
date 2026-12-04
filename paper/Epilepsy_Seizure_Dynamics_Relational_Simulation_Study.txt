@@ -1,0 +1,1124 @@
+  A calibrated relational simulation of seizure dynamics built on public
+    epilepsy data: triggers, drug, music and psilocybin scenarios, an
+             absorptive buffer, and provisional cell shading
+                                                      Caitlyn Randels
+                                           Manuscript prepared November 2026
+
+ SPECULATIVE MODELING ONLY. NO CLINICAL CLAIMS. NO MEDICAL ADVICE. This paper
+ reports an architecture testbed: a calibrated toy model used to exercise a relational simulation framework on a public-
+ data problem. Its numbers are not epidemiology, not risk estimates for any person or group, and not guidance about
+ medication, drugs (prescribed, recreational or psychedelic), music, sleep or seizure management. Many magnitudes are
+ explicit assumptions. Nothing here should inform treatment decisions; anyone with epilepsy should rely on their own
+ clinicians.
+
+
+
+Abstract
+Background. About 51.7 million people live with active epilepsy worldwide, roughly two thirds of treated
+people become seizure-free, and self-reported seizure triggers vary widely between surveys. How triggers,
+drugs and rare exposures combine is hard to study directly. This study adapts a relational simulation
+architecture (independent reduced states recombined to match a whole-system observable) to seizure dynamics
+and asks, as speculative modeling only, what a model calibrated to published numbers implies under explicit
+assumptions.
+Methods. A daily-step stochastic model of virtual brains with 1–4 seizure foci (730 days; outcomes over the
+final 365 days) was calibrated by Nelder–Mead in four scenarios to 9 published target ranges (seizure freedom,
+cluster days and survey-reported triggers) and validated on fresh seeds. Eight switchable domain layers, an
+absorptive buffer (the sponge) and a provisional cell-shading layer were tested. 117 scenarios covering natural
+triggers, music, SSRIs, stimulants, NSAIDs, psilocybin and other drugs, and combinations were run with an
+adaptive stopping rule (95% Wilson half-width ≤ 0.01), for 1.13 million simulated people, plus a 520,000-
+person cohort with no seizure history. Every scenario was reconciled whole-versus-parts and passed a 50-
+check preflight; comparisons are paired with common random numbers.
+Results. All 117 scenarios reached the precision target with zero reconciliation failures. The calibrated model
+fell inside 5 of 9 public bands: seizure freedom was 71.4% (95% CI 70.5%–72.3%) against a 60–70% band,
+and a core model without the extra architecture fit as many or more bands (7 of 9). Removing missed
+medication changed seizure freedom by +7.0 [+6.4, +7.6] percentage points (pp), stress +1.8 [+1.5, +2.0] and
+all triggers +10.4 [+9.7, +11.0]; triggers were not additive. Generic music had no effect and realistic
+musicogenic prevalence none; in an all-susceptible cohort the share of emotional music drove seizure freedom
+from 59.1% to 10.6%. SSRI and stimulant results reversed in sign with the evidence base assumed (−9.4
+[−10.7, −8.2] pp versus 0; +6.8 [+6.2, +7.4] versus −6.5 [−7.0, −6.0] pp). NSAID variants stayed within ±0.25
+pp. High-dose psilocybin exacerbation in people with epilepsy gave −0.6 [−0.8, −0.5] pp; in people with no
+seizure history the excess was 1.25 per 100,000 person-years (−1.2 to 3.7). Removing the sponge changed
+seizure freedom by −10.2 [−10.8, −9.5] pp and removing inhibition by −9.6 [−10.2, −9.1] pp. In the
+provisional cell-shading scheme the seizing band held 3.0% of brain-days but 80.5% of event weight;
+observational shading changed no outcome, while a coupled variant lowered seizure freedom by up to 3.0 pp.
+Conclusions. The testbed reproduces several qualitative public patterns (high residual risk, missed medication
+as the dominant modifiable trigger, trigger stacking, rarity-limited music effects, evidence-dependent drug
+results) but fits only 5 of 9 bands quantitatively, and the added architecture does not improve that fit.
+Conclusions are conditional on assumed mechanisms and magnitudes. No clinical claims are made.
+
+
+                              Speculative modeling only. No clinical claims. No medical advice. |   1
+Keywords: epilepsy; seizure triggers; relational simulation; delta reconciliation; stochastic model; model calibration;
+psilocybin; musicogenic epilepsy; speculative modeling
+
+1. Introduction
+Epilepsy is one of the most common chronic neurological conditions. The Global Burden of Disease 2021
+analysis estimated 51.7 million people (95% uncertainty interval 44.9–58.9 million) with active epilepsy, 0.7%
+of the world population [1], and the WHO fact sheet gives about 50 million, with up to 70% potentially
+seizure-free if properly diagnosed and treated [2]. A meta-analysis gives active prevalence of 6.38 per 1,000
+and incidence of 61.44 per 100,000 person-years [3]. In a treated cohort, 63.7% of 1,795 people were seizure-
+free for at least a year at last follow-up [4], and 64% of 470 previously untreated people were seizure-free
+during treatment [5]. The remaining third are the target of the definition of drug-resistant epilepsy [6]. A high
+residual risk is therefore a central fact that any model of seizure dynamics should reproduce.
+A second regularity is that people with epilepsy report many triggers, but the percentages depend heavily on
+how they are asked. Single-trigger values for stress range from 30% to 56% and for sleep deprivation from
+18% to 52% across surveys [7–13], whereas only 16.3% of 1,975 patients had any trigger documented in clinic
+records [14]. Prospective diary data suggest modest per-exposure effects, for example an odds ratio of 1.06 per
+stress point and 0.91 per extra hour of sleep [15]. Rare, dramatic triggers coexist with these common ones:
+photosensitivity in about 3% of people with epilepsy [16] and musicogenic epilepsy at roughly 1 in 10 million
+people [17]. Finally, the evidence on drugs is mixed or contested: antidepressant studies in the general
+population and in people with epilepsy point in different directions [18,19], stimulant use was associated with
+fewer, not more, acute seizures in one cohort [20], NSAID evidence is sparse and conflicting [21], and the
+psychedelic literature consists of reviews, surveys and case reports [22–24].
+A mathematical model cannot settle these questions, but it can do three useful things: show what each body of
+evidence implies when put through the same machinery, show which conclusions are fragile to structural
+assumptions, and expose interactions (for example between triggers) that single-factor surveys cannot. This
+study uses a relational simulation architecture developed by the author, in which independent reduced states
+are recombined and must reproduce a whole-system observable exactly. The architecture has been exercised on
+a metastasis model before [25–27]. Here it is adapted to seizure dynamics and fed with public epilepsy data.
+The aims were: (i) to port the architecture and verify that every component is active and that whole-brain
+results equal the recombined parts; (ii) to calibrate to published targets and report the fit honestly; (iii) to
+explore natural triggers, music, SSRIs, stimulants, NSAIDs, psilocybin and other drugs, and their
+combinations, at equal statistical precision; (iv) to quantify which switchable layers change outcomes; and (v)
+to add a provisional cell-shading representation of focus state and event weight. All of this is speculative
+modeling; the paper makes no clinical claim.
+
+2. Methods
+2.1 Scope and ground rules
+The work is a testbed. Only the author's own systems were used as the operating architecture: the GitHub
+repositories under caitlynrandels-del (the Oroboro consciousness-mapping documents and the metastatic-
+cascade-analysis repository, read through the GitHub connector on 26 November 2026) and the v4 code of the
+earlier metastasis testbed, from which the random-number generator, framework classes, sponge, layer
+interface, background processors, update sequence and adaptive stopping rule were ported and re-mapped. No
+external operating-system or framework assumptions were made; the code uses only numpy, scipy, pandas and
+matplotlib for arithmetic and plotting. Public data were limited to openly accessible pages, abstracts and CC0
+
+
+
+                               Speculative modeling only. No clinical claims. No medical advice. |   2
+   metadata retrieved on 26 November 2026; nothing behind a login or paywall was accessed and no large signal
+   datasets were downloaded. All times are Pacific Time.
+
+   2.2 The relational framework and its mapping to seizure dynamics
+   In the author's framework, Genesis is the origin identity to which every reduced state mirrors back;
+   independent Parts hold reduced states and see only their own content plus the previous step's summary; Nexus
+   registers, archives and recombines the Parts into whole-system observables; a Transcriber/Dictator keeps a
+   chronicle of critical events; Levy weights score each state transition; a mesh consensus requires the Levy
+   ledger, the heat-trace field and the event matrix to agree; and delta reconciliation requires that the recombined
+   parts equal the whole-system run exactly. A porous sponge (capacity set by HardCapIntegration, permeability
+   as release rate, a membrane as outer skin, Levy as absorbed content and heat-trace as fill gradient) sits between
+   the reduced states and the reconciled whole. Four background processors (principle auditor, memory blender,
+   mesh-reroute monitor, correlation pipeline) run alongside. A six-step update sequence (quick fix, UPDATE
+   ALL, undo, timestamp, do it again, syntax autocorrect) governs every parameter change [25,26]. Table 1 gives
+   the mapping used here.
+   Table 1. Mapping of the relational framework onto seizure dynamics.
+Framework component                    Metastasis testbed (v4)                Epilepsy testbed (this study)
+Genesis                                primary-tumor shedding stream          each virtual brain's epileptogenic network; every focus mirrors back to it
+Independent reduced states (Parts)     groups of disseminated cells           groups of neural circuits/foci (1–4 per brain, split into K parts by id); a Part sees
+                                                                              only its own foci and yesterday's whole-brain summary
+Nexus                                  monthly recombination                  daily recombination of the Parts into whole-brain observables (seizures,
+                                                                              discharges, sponge fill, shade)
+Levy-weighted transitions (clear +1,   clearance, detachment, failed          clear: discharge locally suppressed or focus remits; detach: discharge escapes its
+detach +7, fail +2, colonize +14,      colonization, colonization, dormant    focus; fail: escaped discharge fails to recruit the network; colonize: clinical
+exit +4)                               exit                                   seizure; exit: quiescent focus reawakens
+Gate with refractoriness               establishment checkpoint with load-    whole-brain recruitment gate, raised for a few days after a seizure (post-ictal
+                                       raised threshold                       refractoriness, lagged)
+Clearance / dormancy                   cleared / dormant cells                eliminated (all foci cleared, nothing held, seizure-free 12 months: a remission
+                                                                              analogue); residual risk (seizure-free 12 months but at least one non-cleared
+                                                                              focus or held content); quiescent focus suppressed by medication that can
+                                                                              reawaken
+Overt lesion                           colonization                           at least one seizure in the last 12 months (drug-resistance analogue)
+Mesh consensus                         ledger vs heat-trace per organ         Levy ledger = heat-trace intensity = daily seizure matrix for every focus
+Delta reconciliation                   whole vs 4 parts                       whole-brain run vs K = 2 or 3 independent parts, bit-identical per focus and per
+                                                                              day
+Sponge                                 soaks circulating cells and dormant-   soaks escaped discharges (+7) before the recruitment gate and reawakening
+                                       exit attempts                          attempts (+4) of quiescent foci; availability from yesterday's reconciled fill
+Cell shading                           —                                      provisional: per-focus shade and cel band; whole-brain shade is the reconciled
+                                                                              aggregate (Section 2.7)
+
+
+
+   2.3 Model dynamics and cohort
+   The model runs in one-day steps for 730 days; every simulated person starts an antiseizure medication (ASM)
+   on day 0, and outcomes are evaluated over the final 365 days. Each virtual brain has 1, 2, 3 or 4 foci with
+   probabilities 0.50, 0.25, 0.15 and 0.10; discharge rates are log-normal across foci (σ = 1.2) and secondary foci
+   have half the base rate. ASM response is two-class: responders (fraction calibrated, near 0.50) have 90–100%
+   suppression and non-responders 20–70%. A discharge is locally suppressed with probability 0.9; an escaped
+   discharge recruits the network, and so becomes a clinical seizure, with probability 0.35. After a seizure the
+   recruitment gate is raised for about a day (post-ictal refractoriness). Quiescent foci reawaken at a low daily rate
+   and foci can remit. Same-day branching (up to 6 generations) gives seizure clusters. Day-level exposures
+   (triggers) multiply the day's discharge rate and are person-level, shared by all foci of a brain, so they do not
+   depend on how the foci are partitioned. Missed doses halve efficacy and multiply reawakening by 4 on that
+   day. Outcomes are P(seizure-free in the last 12 months), P(residual risk), P(eliminated), seizures per person-
+   year, cluster days (at least 3 seizures in 24 hours) and the reconciled whole-brain shade. Not modelled: ASM
+   switching, age, epilepsy syndrome, mortality or SUDEP, and treatment gaps in low-income countries.
+
+
+
+                                         Speculative modeling only. No clinical claims. No medical advice. |         3
+   Self-report is the key bridge to survey data. Surveys ask what people believe triggers their seizures, and the
+   model has no perception data, so two attribution rules were defined: a naive rule (at least one seizure fell on the
+   exposure day or the following day) and a perceived rule (the naive rule and the share of seizure-days in the
+   exposure window at least 1.5 times the share of all days in the window). The ratio 1.5 is an assumption. The
+   perceived rule was used for calibration because the naive rule gave absurd attribution of high-frequency
+   exposures (weather about 45%, music about 89%) in the first model version.
+
+   2.4 Public data inputs
+   Tables 2 and 3 list every public input, its licence or terms, and how it was used (T: calibration target; P:
+   parameter taken directly; A: anchor for an assumed parameter; C: comparison or qualitative check; S: scaling).
+   EEG and intracranial EEG hubs (OpenNeuro, NEMAR) were queried for metadata through the public API and
+   S3 bucket; of the SeizeIT2 wearable-EEG dataset (125 subjects, refractory epilepsy, epilepsy monitoring unit)
+   only the 2,850 event-annotation files (0.6 MB) were downloaded, giving 883 annotated seizures in 11,626
+   recording hours [28]. Several figures supplied in the original brief did not match their sources; where they
+   differed the sources' numbers were run (Table 4).
+   Table 2. Public data inputs I: burden, treatment response and trigger surveys. All retrieved 26 November 2026.
+Input                        Value as published                                            Source                    Licence / terms        Use
+Active epilepsy 2021         51.7 million (95% UI 44.9–58.9); 0.7% (0.3% idiopathic,       GBD 2021 [1]              public                 S
+                             0.4% secondary)                                                                         abstract/summary
+WHO fact sheet               ~50 million; 4–10 per 1,000; up to 70% seizure-free if        WHO [2]                   public website         T (upper end), C
+                             properly treated; ~80% in LMICs
+Prevalence, incidence        active 6.38/1,000 (5.57–7.30); incidence 61.44/100,000        Fiest 2017 [3]            open access (PMC)      P (no-history base
+                             person-years (50.75–74.38)                                                                                     rate), C
+US burden                    ~2.9 million adults 2021–2022 (about 1%); 2.6 million         CDC [29]                  US public domain       C
+                             (1.2%) in 2015
+Seizure freedom              63.7% (1,144/1,795) seizure-free ≥ 1 year; 50.5% on first     Chen 2018 [4]             open access (PMC)      T (point 0.637)
+                             ASM
+Seizure freedom              64% of 470 untreated; 47% on first drug                       Kwan & Brodie 2000 [5]    abstract public        T (band)
+Drug-resistance definition   failure of two tolerated, appropriate ASM schedules           ILAE [6]                  public guideline PDF   definition only
+Trigger survey, US           n = 400: ≥ 1 precipitant 62%; stress 30%; sleep deprivation   Frucht 2000 [7]           abstract               T
+tertiary                     18%; fever/illness 14%; menstrual 28% of women with
+                             TLE
+Trigger survey, Thomas       n = 200: ≥ 1 65%; stress 49.5%; lack of sleep 35.5%           Sperling 2008 [8]         abstract (PubMed)      T
+Jefferson
+Trigger survey, Norway       n = 794: ≥ 1 55%; ≥ 2 28%                                     Nakken 2005 [9]           abstract (PubMed)      T
+Trigger survey, Nanjing      n = 154: ≥ 1 81.2%; stress 56.0%; sleep 38.4%; missed         Nanjing 2017 [10]         abstract               T; A
+                             medication 20.0%; ≥ 2 60.8%                                                                                    (stress→sleep
+                                                                                                                                            cascade)
+Trigger survey, AIIMS        n = 405: missed medication 40.9%; stress 31.3%; sleep         AIIMS 2013 [11]           public article page    T
+                             19.7%; fever 6.4%; ≥ 1 89%
+Trigger survey, Saudi        n = 546: sleep deprivation 52%; stress 41%; missed            Saudi 2020 [12]           open journal page      T
+Arabia                       medication 38.5%
+EpiWatch app                 177 reporting: stress 37%; missing sleep 18%; menses 12%;     EpiWatch 2017 [13]        abstract               T
+                             missed meds 7%; fever 6%
+Clinic-record triggers       n = 1,975: only 16.3% had a trigger documented                [14]                      abstract               C
+Prospective diary            71 adults, 15,179 days: OR 0.91 per extra hour of sleep;      Haut 2007 [15]            abstract (PubMed)      A (stress ×1.26,
+                             1.06 per stress point                                                                                          sleep-loss ×1.33)
+Stress/HPA reviews,          stress commonly reported, causal effect uncertain;            [30]                      abstracts              C (HPA layer
+SMILE trial                  relaxation 29% vs focused attention 25% seizure reduction                                                      structure)
+
+
+   Table 3. Public data inputs II: specific triggers, music, drugs and EEG hubs.
+Input                        Value as published                                            Source                    Licence / terms        Use
+Photosensitivity             about 3% (Epilepsy Foundation); 3–5% (Epilepsy Action);       [16,31]                   public pages           P (0.03)
+                             2% (FAQ paper)
+Catamenial epilepsy          42.3% of 184 women met ≥ 1 pattern (≥ 2-fold rise in a        Herzog / NIH trial [32]   abstract               P (0.423; ×2)
+                             cycle phase)
+Weather                      14% higher risk per 10.7 hPa pressure fall; a 2024 study      [33]                      abstract / PMC         P (×1.14;
+                             found the opposite direction                                                                                   contested)
+Alcohol                      moderate drinking not associated (OR 0.82, 0.31–2.19);        Hamerle 2018 [34]         open access            P (moderate ×1.0;
+                             seizures after heavy intake (≥ 7 drinks) within ~12 h after                                                    binge next day)
+                             stopping
+Seizure clusters             ≥ 3 per 24 h: 14.9% outpatient adults, 29% mixed, 43%         [35]                      abstracts / PDF        T (band 0.149–
+                             diary study                                                                                                    0.43)
+Heavy-tailed intervals       power law, exponent ~0.5; self-triggering within ±30 min      Osorio 2010 [36]          arXiv                  C (motivates
+                                                                                                                                            clustering)
+
+
+
+
+                                           Speculative modeling only. No clinical claims. No medical advice. |       4
+Musicogenic epilepsy          ~1 in 10,000,000 people; emotional content matters in many      Maguire 2012 [17]       abstract                  P (1.4×10⁻⁵ of
+                              reports                                                                                                           people with
+                                                                                                                                                epilepsy)
+Mozart K.448                  discharges −28–31% in meta-analyses; a multiverse               [37]                    abstracts                 A (alternative
+                              analysis found no significant effect                                                                              ×0.9)
+Depression in epilepsy        23.1% (95% CI 20.6–28.3), 29,891 people, 9 studies              Fiest 2013 [38]         open access (PMC)         P (0.231)
+SSRIs, general population     seizure OR 1.48 (1.32–1.66), 1.7 million people; < 30 days      [18]                    abstract                  A (observational)
+                              OR 2.35; confounding likely
+SSRIs in epilepsy             no meaningful rise at therapeutic doses                         [19]                    open access / abstract    A (neutral)
+ADHD stimulants               21,557 people with seizure history: HR 0.73 (0.57–0.94) for     Brikell 2019 [20]       open access (PMC)         A (HR 0.73; ×1.3
+                              acute seizures in medication periods                                                                              alternative)
+NSAIDs / ibuprofen            not shown to lower threshold in humans; animal data             [21]                    open PDF / abstracts      A (neutral;
+                              conflicting                                                                                                       susceptible ×1.3;
+                                                                                                                                                ×0.9)
+Psychedelics                  no trial or preclinical model showed induced seizures; trials   [22–24,39]              open access / abstracts   A (hypotheses)
+                              excluded seizure history; 1.5% of 613 users reported a
+                              psychedelic-related seizure, about half with co-medication;
+                              intracranial case after a large dose
+Psilocin in mice              anticonvulsant via 5-HT1A and CB1, not 5-HT2A                   Balabandian 2025 [40]   abstract                  A (antiseizure
+                                                                                                                                                hypothesis)
+Cocaine / other drugs         weak studies; seizures in 0.6–8.4% of cocaine-related ED        [41]                    abstract                  A (×5 on use days
+                              presentations                                                                                                     assumed)
+EEG/iEEG hubs                 ds003029 (35, iEEG), ds004100 (57), ds003876 (39),              OpenNeuro / NEMAR       CC0                       C (metadata;
+                              ds005398 (185), ds005873 SeizeIT2 (125, EEG, 47.6 GB)           [28,42]                                           SeizeIT2
+                                                                                                                                                annotations only)
+
+
+   Table 4. Differences between figures supplied in the brief and the published sources.
+Figure in the brief                          What the source says                                                     What was run
+Stress as a trigger ~50–65%                  single-trigger values 30–56%; the 65% in the Thomas Jefferson study is   target band 0.30–0.56
+                                             ≥ 1 precipitant of any kind
+Sleep deprivation ~30–56%                    published 18–52%                                                         target band 0.18–0.52
+Musicogenic epilepsy < 0.003–1%              no source found; about 1 in 10 million of the general population (≈      1.4×10⁻⁵ of people with epilepsy; 1% only
+                                             0.0014% of people with epilepsy)                                         as a labelled upper bound
+Psilocybin antiseizure via 5-HT2A            mouse antiseizure effect via 5-HT1A and CB1                              antiseizure run as a hypothesis, mechanism
+                                                                                                                      not modelled
+Stimulants can lower the threshold           cohort found fewer acute seizures in medication periods (HR 0.73)        HR 0.73 as the observational scenario;
+                                                                                                                      ×1.3 as an assumed alternative
+Depression in epilepsy 20–55%                pooled 23.1% (20.6–28.3)                                                 0.231
+Photosensitivity 3–5%                        about 3% (Epilepsy Foundation); 3–5% (Epilepsy Action)                   0.03
+NSAIDs may lower threshold in                not shown in humans; animal data conflicting                             neutral, susceptible-subgroup ×1.3 and
+susceptible people                                                                                                    animal ×0.9 variants
+SSRIs mixed                                  general-population OR 1.48 versus no meaningful rise in epilepsy-        both run
+                                             specific studies
+Prevalence ~0.7%, ~51.7 million              matches the source                                                       used for scale
+(GBD 2021)
+
+
+
+   2.5 Parameters and calibration
+   Each parameter carries a label: SRC (taken from a public source), ANCH (assumed value anchored on a
+   source), CAL (calibrated), ASSUME (a pure modelling assumption) or ARCH (carried over from the v4
+   architecture). Levy weights (clear 1, detach 7, fail 2, colonize 14, exit 4) are ARCH; their epilepsy meanings
+   are in Table 1. Calibration used Nelder–Mead on a score equal to the sum over the 9 targets of (distance
+   outside the published band divided by band width) squared, plus 0.05 times a pull toward the point value. Four
+   scenarios were run: the full architecture (all layers and the sponge) or the core model (no layers, no sponge),
+   each with the stress and sleep multipliers anchored on the diary odds ratios [15] or left free (FULL_anchored,
+   FULL_free, CORE_anchored, CORE_free). Each used 200 evaluations at n = 3,000 people and seed 101;
+   seven parameters were free (base discharge rate, responder fraction, cluster branching, and the daily exposure
+   probabilities of stress, sleep loss and missed dose, and the illness multiplier), and nine in the free scenarios
+   (adding the stress and sleep multipliers). Validation used fresh seeds with n = 10,000 per scenario. The main
+   configuration (MAIN) is FULL_anchored with the shading layer added; because shading is observational it
+   leaves all outcomes unchanged, so the calibration remains valid (Section 3.1).
+
+
+
+
+                                            Speculative modeling only. No clinical claims. No medical advice. |       5
+   Table 5. Calibrated parameter values (all other values are fixed; see PARAMETERS.md in the repository).
+Parameter                                          FULL_anchore       FULL_free        CORE_anchore       CORE_free      Label
+                                                   d (MAIN)                            d
+Base discharge rate (per focus-day, before         0.618              0.577            0.340              0.312          CAL (start 0.35)
+ASM)
+Responder fraction                                 0.5004             0.5002           0.5001             0.5000         CAL; barely moved from 0.5
+                                                                                                                         (weakly identified)
+Cluster branching ratio                            1.0004             1.0011           1.0000             0.9999         CAL; weakly identified
+Daily probability of a stress day                  0.0886             0.1180           0.1053             0.1122         CAL
+Daily probability of sleep loss                    0.0548             0.0505           0.0700             0.0752         CAL
+Daily probability of a missed dose                 0.1029             0.1108           0.0333             0.0403         CAL
+Illness multiplier                                 1.416              1.443            1.484              1.454          CAL
+Stress multiplier                                  1.260              1.237            1.260              1.237          ANCH 1.06⁴ = 1.26 (Haut); free
+                                                                                                                         in *_free
+Sleep-loss multiplier                              1.330              1.256            1.330              1.331          ANCH 0.91⁻³ = 1.33 (Haut); free
+                                                                                                                         in *_free
+   Fixed values include: catamenial fraction 0.423 and ×2 (SRC), photosensitive fraction 0.03 (SRC), musicogenic fraction 1.4×10 ⁻⁵
+   (ANCH), depression fraction 0.231 (SRC), moderate alcohol ×1.0 (SRC), binge ×3 next day (ASSUME), low pressure ×1.14 (SRC,
+   contested), sensory ×1.1, photic ×5 (ASSUME), missed dose halves efficacy and multiplies reawakening by 4 (ASSUME). The free
+   stress and sleep multipliers converged to 1.237 and 1.256 (FULL_free) and 1.237 and 1.331 (CORE_free), close to the independent
+   anchors 1.26 and 1.33, a weak but real consistency check.
+
+   2.6 Switchable layers and the sponge
+   Following the v4 interface, every domain layer is a switch (true, false, or overrides) so that each can be
+   removed alone (all others on) or added alone (all others off). Eight layers plus shading were defined (Table 6).
+   The sponge has two compartments per brain: a network reservoir that soaks escaped discharges (event weight
+   +7) before they reach the recruitment gate (gate 0.10), and a relapse reservoir that soaks reawakening attempts
+   of quiescent foci (+4; gate 0.50). Capacity is 40 (hard cap 3×), deformation 0.5, release by permeability 0.05
+   per day and kill rate 0. Availability uses yesterday's reconciled whole-brain fill, which keeps the sponge
+   partition-invariant and delta reconciliation exact. A separate bookkeeping sponge acts as an observer that
+   mirrors the census, event-weight ledger, heat-trace and load and checks conservation in every scenario.
+   Table 6. Switchable layers in the epilepsy testbed.
+Layer                                Meaning in the epilepsy model                                                                          Default
+sponge                               two-compartment porous buffer for escaped discharges and reawakening attempts                          on
+materials                            porosity, saturation, hysteresis and elasticity of the sponge                                          on
+physics                              pressure, diffusion and compression applied to sponge fill                                             on
+heat                                 heat-trace diffusion and dissipation (observational)                                                   on
+inhibition                           inhibitory surround with exhaustion (immune-surveillance analogue in v4)                               on
+HPA axis                             stress-hormone load and cascades: stress → sleep loss ×2; illness or binge → missed dose ×2            on
+kindling                             Hawkes self-excitation (k = 0.5, τ = 2 days)                                                           on
+network coupling                     lagged whole-brain coupling between foci (k = 0.3)                                                     on
+cell shading (provisional)           per-focus shade and cel band; observational by default                                                 on
+
+
+
+   2.7 Cell shading (provisional definition)
+   Cell shading was requested as a significant feature of the reduced states, the seizure events and the final
+   reconciled observables. Before defining it, the author's repositories and records were searched on 26 November
+   2026. GitHub code search across all caitlynrandels-del repositories found no hits for "shading", none for "cel
+   shading", "cel-shading" or "toon", and five files for "shade", all about graphics shaders (WebGL, Three.js or
+   Metal compute shaders); no definition exists in earlier transcripts or in the local workspace. The definition
+   used here is therefore PROVISIONAL, labelled so in the code, documentation and every chart, and should be
+   replaced by the author's own definition if there is one.
+   The provisional definition reads cell shading in the cel-shading (toon-rendering) sense, with continuous
+   lighting quantised into flat tone bands. Each focus carries a continuous shade s in [0, 1] equal to a state tone
+   (cleared 0, held in the sponge 0.15, quiescent 0.25, active 0.5) plus an energy highlight of 0.5 × (1 − exp(−
+   (discharges today + 3 × seizures today + kindling charge)/2)) (zero for cleared foci), and a cel band cut at s =
+
+
+                                             Speculative modeling only. No clinical claims. No medical advice. |   6
+  0.2, 0.4 and 0.7: band 0 dark (cleared or held), band 1 quiescent, band 2 active interictal and band 3 ictal.
+  Shading enters the model in four places: as per-focus state computed inside each Part from that focus only; as a
+  booking of every day's event weight to the focus's band; as the heat-trace input of the bookkeeping sponge (the
+  reconciled whole-brain shade replaces the raw seizure count); and as a final observable, the whole-brain shade,
+  equal to the sum of the Parts' shades divided by the number of foci, computed by the Nexus and checked daily
+  against a direct whole-brain recomputation. The default is observational (feedback 0). In a coupled variant,
+  yesterday's whole-brain shade lowers sponge availability by a factor (1 − f × shade), so a "hot" brain has a
+  fuller sponge; this acts only through the sponge. Coupling strengths 0.25, 0.5 and 1.0, a sponge-off control and
+  coarser band cuts were tested.
+
+  2.8 Scenarios
+  Table 7. Scenario groups.
+Group                    Scenarios      Simulated people          Content
+baseline                 3              30,000                    baseline, sponge off, all layers off
+calibration_validation   4              40,000                    validation of the four calibrated sets
+trigger                  22             216,000                   each natural trigger removed or doubled; all triggers off
+trigger_only             11             88,000                    each trigger added alone to a trigger-free cohort
+music                    6              56,000                    generic music, musicogenic prevalence, all-susceptible cohorts
+drug                     22             218,000                   SSRIs, stimulants, NSAIDs, psilocybin, other drugs
+combo                    14             138,000                   exposure ×2 combinations, drug × sleep loss, psilocybin + SSRI
+layer                    21             210,000                   each layer removed alone or added alone
+sponge                   9              84,000                    sponge capacity, permeability, kill rate, gates
+shading                  5              50,000                    coupled shading variants, sponge-off control, coarse bands
+Total                    117            1,130,000                 plus the no-seizure-history psilocybin cohort (520,000 people in 6 arms)
+
+
+  Instance definitions (all magnitudes labelled in the repository) were as follows. Natural triggers: each switched
+  off (exposure probability 0), doubled, or alone with all others off. Music: generic music with multiplier 1.0
+  (baseline) or 0.9 (a K.448-type protective variant); musicogenic prevalence 1.4×10⁻⁵ (realistic), 1% (unsourced
+  upper bound), or a cohort in which everyone is susceptible, with emotional content on 0%, 20% or 100% of
+  music days (musicogenic multipliers 20 for emotional and 2 for neutral music). SSRIs: observational OR 1.48
+  (2.35 in the first 30 days), neutral 1.0, with or without stress relief (stress exposure halved), applied to the
+  depressed subgroup or to everyone. Stimulants (whole cohort exposed): HR 0.73, neutral, or ×1.3 (assumed),
+  with or without doubled sleep loss. NSAIDs: on illness days or on 5% of days, neutral, 10% susceptible at
+  ×1.3, animal-antiseizure ×0.9, or fever relief (illness excess halved). Psilocybin: four sessions on days 120,
+  300, 480 and 660 (assumed); low dose with antiseizure ×0.8, neutral or exacerbation ×1.5 (next day ×1.2); high
+  dose with antiseizure ×0.7, neutral, or exacerbation ×3 (next day ×1.5) with a susceptible 30% at ×10 (next day
+  ×3); and a high-dose exacerbation plus SSRI-for-everyone arm with a co-use interaction ×1.5. Other
+  recreational drugs: use on 1/30 or 1/7 of days at ×5 (assumed). All psilocybin magnitudes are assumptions
+  because no human dose-response data exist.
+  A separate cohort of people with no seizure history (one latent focus, no ASM) was run for psilocybin. Its base
+  rate was tuned by pilots of 20,000 people to match a first-seizure incidence of 61.44 per 100,000 person-years
+  [3]; psilocybin was then applied under the neutral and exacerbation hypotheses (the antiseizure hypothesis was
+  run only in people with epilepsy) in six arms: baseline, low-dose neutral, low-dose exacerbation, high-dose
+  neutral, high-dose exacerbation, and high-dose exacerbation plus SSRI for everyone (80,000 people each,
+  120,000 in the SSRI arm), 520,000 people in total.
+
+  2.9 Precision, pairing and verification
+  Every scenario used the v4 adaptive stopping rule: batches of 2,000 people, at least 3 batches and a cap of 20,
+  stopping when the 95% Wilson half-width of P(seizure-free 12 months), P(residual risk) and P(eliminated) was
+  at most 0.01. Batch b of every scenario uses the same people, exposures and random streams (common random
+  numbers), so contrasts are paired differences of per-person means with 95% normal-approximation confidence
+
+                                Speculative modeling only. No clinical claims. No medical advice. |   7
+intervals, and interactions are combination − A − B + baseline on the same people. These intervals describe
+Monte Carlo error only, not parameter or structural uncertainty. For each scenario the first batch was
+additionally re-run decomposed into K = 2 independent parts, and with all background processors and the
+bookkeeping sponge attached as observers, and compared bit for bit with the whole-brain run (census, event-
+weight ledger, seizures, sponge fill and shade). Before the main runs a preflight checked that every component
+is active and that each switch behaves as defined. Every calibration proposal passed the syntax-autocorrect
+step, and every accepted calibration iterate, final parameter write and harness parameter-set registration passed
+the full six-step update sequence, with its record (hashes, undo and redo checks, corrections) written to a log.
+The code, data and outputs are in the repository described under Data availability.
+
+3. Results
+3.1 Integrity: components active, reconciliation exact
+The preflight recorded 50 of 50 checks passed and none failed (core 7, delta reconciliation 4, background 1,
+sponge (bookkeeping) 1, sponge (biological) 1, layer 18, cell shading 4, instance 8, update sequence 3, stop
+rule 3). It confirmed that the origin identity, the daily recombination step, the event chronicle, the five event
+kinds, the recruitment gate with refractoriness, both sponge layers, the eight domain layers plus shading, the
+four background processors, the update sequence and the stop rule are active. For every layer, disabling it was
+identical to its absence, enabling it changed runs where expected, and whole-versus-parts reconciliation held;
+the heat and shading layers, and materials and physics without the sponge, were neutral as expected, because
+they are observational or act only through the sponge. A neutral SSRI and a neutral NSAID scenario were bit-
+identical to the baseline by construction.
+Across the 117 main scenarios, 117 whole-versus-parts reconciliations and 117 observer-attached comparisons
+produced 0 mismatches, 0 observer-induced differences, 0 failed internal checks and 0 shade-reconciliation
+mismatches; the same held for the 520,000-person no-history cohort (recon_bad and obs_bad 0 in all six arms).
+The event-weight ledger, heat-trace and seizure matrix agreed in every run. All 117 scenarios stopped on the
+precision rule (3 to 5 batches; none reached the cap of 20), with a total of 1,430 s of process time over seven
+parallel processes (about 210 s wall time). In the bookkeeping sponge, conservation and event-weight
+agreement with the model held in all scenarios, and the saturation-day count was zero everywhere. The
+overflow ("spill") of the observer's capped store was zero in 113 of 117 scenarios; it was non-zero only in four
+extreme ones (all-susceptible musicogenic cohorts with 20% and 100% emotional music, and SSRI-for-
+everyone with and without psilocybin), where conservation still held because the overflow is accounted for.
+The hard cap of the biological sponge was reached on at most 0.06% of people in any scenario (1 of 99
+scenarios with any).
+The update sequence ran on 207 records: 146 accepted calibration iterates, 4 final parameter-file writes and 57
+parameter-set registrations by the run harness. All 207 were verified (exact undo, identical redo), and it made 0
+corrections and recorded 0 errors, so in this run it acted purely as a validator. The preflight's deliberate self-test
+confirmed that it does correct bad input (a numeric string and a probability of 1.2) and rejects a non-finite
+update.
+Table 8. Preflight checks by area (PREFLIGHT.md).
+                   Preflight area                                       Checks           Result
+                   core                                                 7                all PASS
+                   delta reconciliation                                 4                all PASS
+                   background                                           1                all PASS
+                   sponge (bookkeeping)                                 1                all PASS
+                   sponge (biological)                                  1                all PASS
+                   layer                                                18               all PASS
+                   cell shading                                         4                all PASS
+                   instance                                             8                all PASS
+
+
+                              Speculative modeling only. No clinical claims. No medical advice. |   8
+                           update sequence                                        3                all PASS
+                           stop rule                                              3                all PASS
+                           Total                                                  50               50 PASS, 0 FAIL
+
+
+
+  3.2 Calibration and fit to public targets
+  Tables 9 and 10 and Figure 1 show the four calibrated scenarios on fresh validation seeds. MAIN fell inside 5
+  of 9 public bands, FULL_free inside 5, and both core scenarios inside 7. The validation score of MAIN (0.353)
+  was worse than its calibration score (0.224), showing some overfitting at n = 3,000. The core scenarios fit
+  more bands but their composite scores were mixed: CORE_free scored best (0.282) and CORE_anchored
+  worst (0.385). The added architecture therefore does not improve the fit to public data; it changes the
+  mechanics (Sections 3.8 to 3.10). The core scenarios' seizure freedom was lower than MAIN's by 3.2 pp
+  (anchored) and 2.6 pp (free), while the free-multiplier full scenario matched MAIN (+0.1 [−0.2, +0.3] pp).
+  Table 9. Calibration scenarios and validation on fresh seeds.
+Scenario                         Calibration          In band            Validation         P(seizure-free 12 m), n =          Paired Δ vs MAIN,
+                                 score (n = 3,000)    (validation)       score              10,000                             pp
+FULL_anchored (MAIN)             0.224                5 of 9             0.353              71.4% [70.5, 72.3]                 —
+FULL_free                        0.232                5 of 9             0.308              71.4% [70.5, 72.3]                 +0.1 [−0.2, +0.3]
+CORE_anchored                    0.338                7 of 9             0.385              68.2% [67.2, 69.1]                 −3.2 [−4.0, −2.4]
+CORE_free                        0.283                7 of 9             0.282              68.8% [67.8, 69.7]                 −2.6 [−3.4, −1.8]
+
+
+  Table 10. Final reconciled observables of MAIN versus the public target bands (5 of 9 in band).
+ Observable (MAIN, final reconciled)                    Model [95% CI]                  Public band           In        Gap              n
+                                                                                                              band
+ Seizure-free in last 12 months                         0.714 [0.705, 0.723]            0.600–0.700           no        1.4 pp above     10000
+ Cluster day (≥ 3 in 24 h) given still seizing          0.282 [0.265, 0.298]            0.149–0.430           yes                        2862
+ Reports stress as a trigger                            0.290 [0.278, 0.303]            0.300–0.560           no        1.0 pp below     5223
+ Reports sleep loss                                     0.241 [0.229, 0.253]            0.180–0.520           yes                        5223
+ Reports missed medication                              0.421 [0.408, 0.434]            0.070–0.410           no        1.1 pp above     5223
+ Reports illness/fever                                  0.177 [0.167, 0.188]            0.060–0.140           no        3.7 pp above     5223
+ Reports catamenial pattern (women)                     0.214 [0.199, 0.229]            0.120–0.280           yes                        2746
+ Reports ≥ 1 trigger                                    0.811 [0.800, 0.822]            0.550–0.890           yes                        5223
+ Reports ≥ 2 triggers                                   0.474 [0.461, 0.488]            0.280–0.610           yes                        5223
+  Other MAIN observables without a public target: residual risk 0.688 [0.679, 0.697]; eliminated (remission analogue) 0.025 [0.023,
+  0.029]; 1.77 seizures per person-year [1.62, 1.92] (median 2 among those with any); mean whole-brain shade 0.279.
+
+  Seizure freedom ended 1.4 pp above the top of its band, and the optimiser could not lower it without pushing
+  missed-medication and illness attribution further above their bands; stress attribution sits just below its floor.
+  These targets are in tension under this model structure, and the shortfalls were kept and reported rather than
+  forced. The responder fraction and cluster branching did not move from their starting values (0.5004 and
+  1.0004), so they are not identifiable from these targets. Residual risk was 68.8% and complete elimination only
+  2.5%, so the model reproduces the qualitative pattern of high residual risk: most seizure-free people still carry
+  a non-cleared focus. Among sub-cohorts, seizure freedom was 72.3% for photosensitive people (n = 307),
+  66.5% for catamenial women (n = 2167) and 70.3% for the depressed (n = 2320).
+
+
+
+
+                                        Speculative modeling only. No clinical claims. No medical advice. |   9
+  Figure 1. Fit of the four calibrated scenarios to the published target ranges (grey) on validation seeds, 10,000 people each. Error
+  bars on MAIN are 95% CIs. MAIN is inside 5 of 9 bands.
+
+  3.3 Natural triggers
+  Table 11. Paired trigger effects on MAIN (Δ = scenario − reference; removal versus MAIN, addition versus the all-
+  triggers-off cohort).
+Trigger                    Remove it: Δ P(seizure-free), pp          Remove it: Δ seizures per             Add it alone to a trigger-free cohort: Δ
+                           [95% CI]                                  person-year                           P(seizure-free), pp
+Missed medication          +7.0 [+6.4, +7.6]                         −0.43 [−0.50, −0.36]                  −5.2 [−5.7, −4.7]
+Stress                     +1.8 [+1.5, +2.0]                         −0.22 [−0.25, −0.19]                  −1.2 [−1.4, −0.9]
+Catamenial                 +1.1 [+0.9, +1.3]                         −0.15 [−0.17, −0.12]                  −0.8 [−1.0, −0.6]
+Illness / fever            +0.7 [+0.6, +0.9]                         −0.06 [−0.07, −0.05]                  −0.2 [−0.3, −0.1]
+Binge drinking             +0.7 [+0.5, +0.9]                         −0.05 [−0.06, −0.04]                  −0.2 [−0.3, −0.1]
+Sleep loss                 +0.6 [+0.4, +0.7]                         −0.05 [−0.06, −0.04]                  −0.3 [−0.4, −0.2]
+Low pressure               +0.5 [+0.4, +0.6]                         −0.08 [−0.09, −0.06]                  −0.4 [−0.5, −0.3]
+Sensory overload           +0.1 [+0.0, +0.2]                         −0.01 [−0.01, −0.01]                  −0.1 [−0.2, −0.0]
+Photic                     +0.02 [−0.02, +0.06]                      −0.00 [−0.01, −0.00]                  −0.01 [−0.04, +0.01]
+Moderate alcohol           +0.00 [+0.00, +0.00]                      +0.00 [+0.00, +0.00]                  +0.00 [+0.00, +0.00]
+Generic music              +0.00 [+0.00, +0.00]                      +0.00 [+0.00, +0.00]                  +0.00 [+0.00, +0.00]
+All triggers off           +10.4 [+9.7, +11.0]                       −0.80 [−0.89, −0.72]                  —
+  Moderate alcohol and generic music have a multiplier of exactly 1.0 as inputs, so their zero effect is by construction; it is not a finding.
+  The all-triggers-off scenario used 8,000 paired people.
+
+  Missed medication was the dominant modifiable factor: removing it raised seizure freedom by +7.0 [+6.4,
+  +7.6] pp and lowered seizures by 0.43 per person-year. Stress (+1.8 [+1.5, +2.0] pp), catamenial timing (+1.1
+  [+0.9, +1.3]), illness (+0.7 [+0.6, +0.9]), binge drinking (+0.7 [+0.5, +0.9]) and sleep loss (+0.6 [+0.4, +0.7])
+  each mattered a little; sensory overload and photic stimulation were near zero. Removing every trigger raised
+  seizure freedom by +10.4 [+9.7, +11.0] pp, from 71.4% to 81.5%, and seizures fell from 1.77 to 0.88 per
+  person-year. Doubling exposure gave roughly mirror effects: missed medication −5.3 [−5.8, −4.8] pp (+0.42
+  seizures per person-year) and stress −1.8 [−2.0, −1.5] pp (+0.22).
+
+
+
+                                     Speculative modeling only. No clinical claims. No medical advice. |   10
+  Triggers were not additive, an emergent result. Summing the effect of removing each trigger alone gives 12.4
+  pp, summing the effect of adding each alone to a trigger-free cohort gives 8.4 pp, and the all-off contrast (10.4
+  pp) lies between the two. The cause is positive interaction through the HPA cascades (stress → sleep loss;
+  illness or binge → missed dose) and the shared recruitment gate, so the cost of a trigger depends on what else
+  is present (Section 3.8).
+
+
+
+
+  Figure 2. Trigger effects on MAIN. Blue: paired effect of removing each trigger from MAIN. Orange: paired effect of adding
+  each trigger alone to a trigger-free cohort (negative = lower seizure freedom or more seizures). Bars are 95% CIs.
+
+  3.4 What people "report" versus what causes seizures
+  Table 12. Self-report versus causal effect on MAIN (people with at least one seizure, n = 5,223).
+Trigger                             Reported (perceived rule)           Reported (naive rule)                 True effect of removal, pp
+Missed medication                   42.1%                               65.3%                                 +6.98 [+6.40, +7.55]
+Stress                              29.0%                               51.8%                                 +1.77 [+1.50, +2.04]
+Sleep loss                          24.1%                               39.0%                                 +0.55 [+0.40, +0.70]
+Illness                             17.7%                               21.6%                                 +0.74 [+0.57, +0.91]
+Binge drinking                      16.1%                               17.4%                                 +0.68 [+0.51, +0.85]
+Low pressure                        28.5%                               61.3%                                 +0.49 [+0.35, +0.63]
+Moderate alcohol                    24.7%                               48.5%                                 +0.00 [+0.00, +0.00]
+Sensory overload                    21.1%                               33.4%                                 +0.10 [+0.04, +0.16]
+Photic                              12.9%                               17.1%                                 +0.02 [−0.02, +0.06]
+Generic music                       0.0%                                94.2%                                 +0.00 [+0.00, +0.00]
+  Photosensitive people are 3% of the cohort, yet photic stimulation is "reported" by about 13% under the perceived rule.
+
+  Self-reported trigger percentages mixed real causal effects with exposure frequency. Generic music (exposure
+  on 60% of days, causal effect zero) was "reported" by 94.2% of people with seizures under the naive rule and
+  0% under the perceived rule; low pressure by 61.3% (naive) and 28.5% (perceived) for a causal effect of +0.5
+  pp; moderate alcohol by 48.5% and 24.7% for none. With few seizures per person, chance coincidence passes
+  even the 1.5× excess rule, which is why photic attribution reached 12.9% when only 3% are photosensitive.
+  Missed medication was the only trigger with both a high report rate (42.1%) and a large effect. This is
+  consistent with the spread of published figures, where clinic records documented triggers in 16% of patients
+  against 55–89% in checklists [9,11,14].
+
+
+
+
+                                   Speculative modeling only. No clinical claims. No medical advice. |   11
+  Figure 3. Reported versus true trigger effects. Left: share of people with seizures who "report" each trigger under the perceived
+  (blue) and naive (grey) attribution rules. Right: true paired effect of removing the trigger (95% CI).
+
+  3.5 Music
+  Table 13. Music scenarios.
+Scenario                                              P(seizure-free 12 m) [95%       Seizures per person-year   Paired Δ P(seizure-free) vs
+                                                      CI]                             [95% CI]                   reference
+Realistic musicogenic prevalence (1.4×10⁻⁵); music    71.4% [70.5, 72.3]              1.77 [1.62, 1.92]          reference (MAIN)
+switched off is bit-identical
+Upper bound 1% musicogenic (unsourced)                71.1% [70.2, 72.0]              1.85 [1.70, 2.01]          −0.28 [−0.39, −0.17] pp
+Generic music protective ×0.9 (K.448-type)            72.7% [71.8, 73.6]              1.58 [1.44, 1.72]          +1.4 [+1.1, +1.6] pp
+Everyone susceptible, neutral music only (×2)         59.1% [58.1, 60.0]              3.87 [3.60, 4.14]          +23.8 [+22.9, +24.6] pp
+Everyone susceptible, 20% emotional music days        35.3% [34.4, 36.2]              10.57 [10.12, 11.01]       −36.1 [−37.0, −35.1] pp
+Everyone susceptible, 100% emotional music days       10.6% [9.8, 11.4]               41.67 [40.24, 43.11]       −24.9 [−26.0, −23.7] pp
+Everyone susceptible, music switched off              71.4% [70.5, 72.3]              1.77 [1.62, 1.92]          +36.1 [+35.1, +37.0] pp
+  Rows 2, 3 and 5 are paired against MAIN (row 5 is the whole cohort made susceptible versus MAIN); rows 4, 6 and 7 are paired against
+  the 20%-emotional all-susceptible cohort (row 5). The 100% emotional scenario used 6,000 people.
+
+  At the realistic musicogenic prevalence there was no population effect. The unsourced 1% upper bound
+  lowered seizure freedom by −0.28 [−0.39, −0.17] pp (+0.08 seizures per person-year), and the protective
+  K.448-type variant raised it by +1.35 [+1.11, +1.59] pp (−0.19 [−0.22, −0.16] seizures per person-year); the
+  evidence for that variant is mixed. The mechanism test, in which everyone is made susceptible, shows that the
+  emotional content of the music, not exposure to music itself, drives the effect: seizure freedom was 59.1% with
+  neutral music only, 35.3% with 20% emotional days (a 36.1 pp fall from MAIN and +8.8 seizures per person-
+  year), and 10.6% with 100% emotional days (41.7 seizures per person-year, 31.1 more than at 20%). This is
+  consistent with case reviews in which emotional content matters [17], but note that the susceptibility
+  multipliers (20 and 2) are assumptions.
+
+
+
+
+                                     Speculative modeling only. No clinical claims. No medical advice. |   12
+  Figure 4. Music scenarios: P(seizure-free) and seizures per person-year with 95% CIs (log scale on the right). The dashed line is
+  MAIN.
+
+  3.6 SSRIs, stimulants, NSAIDs and other drugs
+  Table 14. Drug scenarios versus MAIN (paired).
+Scenario                                                           Paired Δ P(seizure-free 12 m), pp       Paired Δ seizures per person-year
+                                                                   [95% CI]                                [95% CI]
+SSRI, observational OR, depressed subgroup (exposed, n = 2,320)    −9.4 [−10.7, −8.2]                      +1.76 [+1.47, +2.05]
+SSRI, observational OR, depressed subgroup (whole population)      −2.2 [−2.5, −1.9]                       +0.41 [+0.34, +0.48]
+SSRI, observational OR, everyone                                   −10.0 [−10.6, −9.3]                     +1.64 [+1.50, +1.78]
+SSRI, neutral (epilepsy-specific evidence), depressed              +0.00 [+0.00, +0.00]                    +0.000 [+0.000, +0.000]
+SSRI neutral + stress relief (exposed)                             +0.6 [+0.3, +0.9]                       −0.14 [−0.21, −0.07]
+SSRI observational + stress relief (exposed)                       −8.4 [−9.6, −7.2]                       +1.48 [+1.28, +1.68]
+Stimulant, HR 0.73 (whole cohort exposed)                          +6.8 [+6.2, +7.4]                       −0.70 [−0.78, −0.63]
+Stimulant, neutral                                                 +0.00 [+0.00, +0.00]                    +0.000 [+0.000, +0.000]
+Stimulant, threshold-lowering ×1.3 (assumed)                       −6.5 [−7.0, −6.0]                       +1.01 [+0.90, +1.12]
+Stimulant HR 0.73 + doubled sleep loss                             +6.4 [+5.9, +7.0]                       −0.67 [−0.74, −0.59]
+Stimulant ×1.3 + doubled sleep loss                                −7.1 [−7.6, −6.5]                       +1.09 [+0.98, +1.20]
+Stimulant neutral + doubled sleep loss                             −0.4 [−0.6, −0.3]                       +0.04 [+0.03, +0.06]
+NSAID on illness days, neutral                                     +0.00 [+0.00, +0.00]                    +0.000 [+0.000, +0.000]
+NSAID on illness days, 10% susceptible ×1.3                        −0.03 [−0.06, +0.00]                    +0.005 [+0.002, +0.008]
+NSAID on illness days, animal antiseizure ×0.9                     +0.17 [+0.09, +0.25]                    −0.015 [−0.021, −0.009]
+NSAID on illness days, fever relief                                +0.3 [+0.2, +0.3]                       −0.02 [−0.03, −0.02]
+NSAID on 5% of days, neutral                                       +0.00 [+0.00, +0.00]                    +0.000 [+0.000, +0.000]
+NSAID on 5% of days, 10% susceptible ×1.3                          −0.03 [−0.06, +0.00]                    +0.004 [+0.001, +0.006]
+Other recreational drug, monthly ×5 (assumed)                      −2.9 [−3.2, −2.5]                       +0.36 [+0.31, +0.40]
+Other recreational drug, weekly ×5 (assumed)                       −11.3 [−11.9, −10.6]                    +1.76 [+1.63, +1.89]
+  Neutral scenarios are bit-identical to MAIN by construction. The SSRI exposed rows use the 2,320 depressed people who receive the
+  SSRI.
+
+  SSRIs. The neutral version, based on epilepsy-specific evidence, was identical to the baseline. The
+  observational version (OR 1.48, 2.35 in the first 30 days; general-population, likely confounded) lowered
+  seizure freedom by 9.4 pp in the exposed depressed subgroup (−9.4 [−10.7, −8.2]; +1.76 [+1.47, +2.05]
+  seizures per person-year), 2.2 pp across the whole population and 10.0 pp when everyone was exposed.
+  Adding stress relief gave +0.6 pp under the neutral version and −8.4 pp under the observational one. The two
+  literatures therefore imply opposite conclusions, and the model only shows how far apart they are; it cannot
+  choose between them.
+  Stimulants. With the observational HR of 0.73 the whole exposed cohort gained +6.8 [+6.2, +7.4] pp and 0.70
+  fewer seizures per person-year; the neutral version changed nothing; and the assumed threshold-lowering
+  version (×1.3, the premise in the brief, which runs against the cohort evidence) lost 6.5 pp and gained 1.01
+  seizures per person-year, a rise of 57% from a 30% rate increase. That non-linear amplification arises through
+
+
+                                    Speculative modeling only. No clinical claims. No medical advice. |   13
+  the recruitment gate, kindling and the sponge. Doubling sleep loss changed the HR 0.73 version by +6.4 pp,
+  the threshold version by −7.1 pp and the neutral version by −0.4 pp.
+  NSAIDs. Every variant stayed within ±0.25 pp, practically null in every version because exposure is short.
+  Other recreational drugs, with an assumed ×5 on use days, were the most harmful drug scenario: monthly use
+  −2.9 [−3.2, −2.5] pp (+0.36 [+0.31, +0.40] seizures per person-year) and weekly use −11.3 [−11.9, −10.6] pp
+  (+1.76 [+1.63, +1.89]).
+
+
+
+
+  Figure 5. Paired effect of each drug scenario on P(seizure-free 12 months) versus MAIN with 95% CIs (red: lower; blue: higher;
+  grey: indistinguishable from zero). Magnitudes for stimulant ×1.3, psilocybin and recreational drugs are assumptions.
+
+  3.7 Psilocybin
+  Table 15. Psilocybin scenarios (four sessions in two years; every magnitude is an assumption, no human dose-response
+  data exist).
+Scenario                                                       Effect [95% CI]                                        Seizures per person-
+                                                                                                                      year / sample
+With epilepsy: Low dose, antiseizure ×0.8                      +0.01 [−0.01, +0.03] pp                                −0.001 [−0.002, −0.000]
+With epilepsy: Low dose, neutral                               +0.00 [+0.00, +0.00] pp                                +0.000 [+0.000, +0.000]
+With epilepsy: Low dose, exacerbation ×1.5                     −0.09 [−0.15, −0.03] pp                                +0.011 [+0.006, +0.016]
+With epilepsy: High dose, antiseizure ×0.7                     +0.03 [−0.00, +0.06] pp                                −0.004 [−0.007, −0.001]
+With epilepsy: High dose, neutral                              +0.00 [+0.00, +0.00] pp                                +0.000 [+0.000, +0.000]
+With epilepsy: High dose, exacerbation ×3 (30% susceptible     −0.6 [−0.8, −0.5] pp                                   +0.08 [+0.06, +0.09]
+×10)
+With epilepsy: High-dose exacerbation + SSRI for everyone +    −11.1 [−11.8, −10.5] pp                                +1.82 [+1.67, +1.97]
+co-use ×1.5
+No seizure history: Baseline (first-seizure rate per 100,000   75.0 [58.3, 96.5]                                      80,000 people
+person-years)
+No seizure history: High-dose exacerbation                     76.2 [59.4, 97.9]; excess 1.25 [−1.2, 3.7]             80,000 people
+No seizure history: High-dose exacerbation + SSRI for          116.7 [98.9, 137.6]; excess 38.75 [25.1, 52.4]         120,000 people
+everyone
+  The no-history cohort has six arms: baseline, low-dose neutral, low-dose exacerbation, high-dose neutral, high-dose exacerbation and
+  high-dose exacerbation plus SSRI; the first four psilocybin arms other than high-dose exacerbation are bit-identical to its baseline (excess
+  0). Only the neutral and exacerbation hypotheses were run in this cohort.
+
+  In people with epilepsy, low-dose scenarios changed seizure freedom by −0.1 pp at most. High-dose
+  antiseizure (+0.03 pp) and neutral (0) versions gave no detectable benefit at four sessions; the antiseizure
+  hypothesis (preclinical, via 5-HT1A and CB1 rather than 5-HT2A [40]) therefore shows no measurable benefit
+  here. High-dose exacerbation lowered seizure freedom by 0.6 pp (−0.6 [−0.8, −0.5]; +0.08 seizures per person-
+
+
+                                     Speculative modeling only. No clinical claims. No medical advice. |   14
+  year), about 4 extra seizures per 100 sessions in this toy (two of the four sessions fall inside the 12-month
+  outcome window). The arm with exacerbation plus SSRI for everyone lowered seizure freedom by 11.1 pp, but
+  most of that is the SSRI observational assumption itself (SSRI alone −10.0 pp); the psilocybin increment on
+  top is about 1.2 pp (arithmetic, not a paired interaction).
+  In people with no seizure history, the baseline was tuned to a published first-seizure incidence of 61.44 per
+  100,000 person-years [3]; the achieved rate was 75 per 100,000 (95% CI 58–97), so the target lies inside the
+  interval. Low or high dose with neutral or exacerbation hypotheses gave an excess of 0 to 1.25 per 100,000
+  (−1.2 to 3.7), indistinguishable from zero. The SSRI-for-everyone arm gave an excess of 38.8 per 100,000
+  (25.1 to 52.4), but this arm has no SSRI-only control, so the excess cannot be attributed to psilocybin. This is
+  consistent with reviews that found no trial or preclinical model in which psychedelics induced seizures and
+  found reported events clustered with co-medication [22–24].
+
+
+
+
+  Figure 6. (a) Excess first seizures per 100,000 person-years in people with no seizure history for each psilocybin hypothesis (95%
+  CI). (b) Interaction effects on seizures per person-year for combinations (combination − A − B + baseline, 95% CI).
+
+  3.8 Combinations and synergy
+  Table 16. Interactions between exposures (combination − A − B + baseline on the same people).
+Combination                                           Interaction on seizures per person-year           Interaction on P(seizure-free), pp [95%
+                                                      [95% CI]                                          CI]
+Stress × missed dose (both ×2)                        +0.062 [+0.038, +0.086]                           −0.55 [−0.78, −0.32]
+Illness × missed dose (both ×2)                       +0.041 [+0.027, +0.055]                           −0.37 [−0.54, −0.20]
+Stimulant ×1.3 × doubled sleep loss                   +0.037 [+0.013, +0.061]                           −0.16 [−0.36, +0.04]
+Stress × sleep loss, sponge ON                        +0.000 [−0.011, +0.011]                           −0.01 [−0.12, +0.10]
+Stress × sleep loss, sponge OFF                       +0.018 [+0.006, +0.031]                           −0.05 [−0.18, +0.08]
+Binge × sleep loss                                    +0.000 [−0.002, +0.002]                           −0.02 [−0.05, +0.01]
+
+
+  Stress and missed doses interacted positively (+0.062 seizures per person-year, CI +0.038 to +0.086), as did
+  illness and missed doses (+0.041) and the assumed stimulant threshold effect with sleep loss (+0.037). Binge
+  and sleep loss did not interact. The sponge changed the picture for stress and sleep loss: with the sponge ON
+  they simply added (+0.000, CI −0.011 to +0.011), whereas with it OFF they interacted (+0.018, CI +0.006 to
+  +0.031), because the relapse reservoir soaks the extra reawakening attempts when two triggers coincide.
+  Doubling all five common triggers (stress, sleep loss, missed dose, binge, illness) lowered seizure freedom by
+  9.9 pp with the sponge on and 12.7 pp with it off.
+
+
+                                      Speculative modeling only. No clinical claims. No medical advice. |   15
+   3.9 Which layers change outcomes
+   Table 17. Layer ablations. Minus: all layers on except this one versus MAIN. Only: all layers off except this one versus the
+   core model.
+Layer                    Minus: Δ P(seizure-free),     Minus: Δ        Only: Δ P(seizure-free), pp   Only: Δ          Verdict
+                         pp [95% CI]                   seizures / yr   [95% CI]                      seizures / yr
+sponge                   −10.2 [−10.8, −9.5]           +1.15           +10.5 [+9.9, +11.1]           −1.38            major
+inhibition               −9.6 [−10.2, −9.1]            +1.22           +10.3 [+9.7, +10.9]           −1.55            major
+HPA axis                 +1.7 [+1.4, +1.9]             −0.18           −2.5 [−2.8, −2.2]             +0.40            moderate; removing it helps
+kindling                 +0.01 [−0.02, +0.04]          −0.16           +0.00 [+0.00, +0.00]          +0.38            changes seizure counts, not
+                                                                                                                      who is seizure-free
+network coupling         +0.01 [−0.01, +0.03]          −0.05           +0.00 [+0.00, +0.00]          +0.07            small
+materials                −0.16 [−0.40, +0.08]          +0.04           +0.00 [+0.00, +0.00]          +0.00            minor; needs the sponge
+physics                  +0.01 [−0.11, +0.13]          +0.06           +0.00 [+0.00, +0.00]          +0.00            negligible
+heat-trace               +0.00 [+0.00, +0.00]          +0.00           +0.00 [+0.00, +0.00]          +0.00            observational
+cell shading             +0.00 [+0.00, +0.00]          +0.00           +0.00 [+0.00, +0.00]          +0.00            observational
+(observational)
+   The core model (all layers off) has seizure freedom 53.1% and 3.88 seizures per person-year; all layers off versus MAIN is −18.3 [−19.1,
+   −17.5] pp. Materials alone add +0.3 pp on top of the sponge; physics alone with the sponge changes nothing beyond it.
+
+   Two layers changed outcomes strongly. Removing the sponge cost 10.2 pp of seizure freedom (−10.2 [−10.8,
+   −9.5]; +1.15 seizures per person-year), and adding it alone to the core model gave +10.5 [+9.9, +11.1] pp.
+   Removing the inhibitory surround cost 9.6 pp (−9.6 [−10.2, −9.1]). The HPA layer was moderate and counter-
+   intuitive: removing it raised seizure freedom by +1.7 [+1.4, +1.9] pp because its cascades only add load.
+   Kindling changed seizure counts (−0.16 [−0.21, −0.10] per person-year when removed) but not who was
+   seizure-free. Network coupling, materials and physics were small or negligible, and the heat and shading layers
+   are observational. As in the metastasis testbed, the architecture matters mostly through the sponge.
+
+   3.10 Sponge parameters
+   Table 18. Sponge parameter changes versus MAIN (paired).
+Sponge change (default: relapse gate 0.5,            Δ P(seizure-free), pp [95%       Δ residual,     Δ eliminated,      Δ seizures /     n paired
+network gate 0.1, capacity 40, permeability 0.05,    CI]                              pp              pp                 yr
+kill 0)
+Relapse gate 0.9                                     +12.9 [+12.1, +13.8]             +12.9           +0.0               −1.01            6000
+Relapse gate 0.1                                     −8.5 [−9.0, −7.9]                −8.3            −0.2               +0.97            10000
+Network gate 0.3                                     +0.07 [−0.33, +0.47]             +0.1            −0.0               +0.05            10000
+Network gate 0.03                                    +0.00 [−0.24, +0.24]             −0.0            +0.0               −0.01            10000
+Capacity 160                                         +0.05 [−0.04, +0.14]             +0.1            +0.0               +0.00            10000
+Capacity 10                                          −0.05 [−0.17, +0.07]             −0.1            +0.0               −0.00            10000
+Permeability 0.2                                     −0.5 [−0.8, −0.2]                −0.6            +0.1               +0.06            10000
+Permeability 0.01                                    +2.3 [+1.8, +2.8]                +2.7            −0.4               −0.18            8000
+Kill rate 0.05                                       +7.9 [+7.4, +8.4]                −21.4           +29.3              −0.58            10000
+
+
+   The sponge's benefit came almost entirely from soaking reawakenings of quiescent foci rather than escaped
+   discharges: the relapse gate moved seizure freedom by +12.9 pp (0.9) and −8.5 pp (0.1), whereas the network
+   gate and capacity had no detectable effect (capacity is never binding at these levels). Giving the sponge a small
+   kill rate (0.05) turned residual risk into elimination: P(eliminated) rose by +29.3 pp and residual risk fell by
+   21.4 pp, so the sponge then acts as a clearance route rather than a buffer, mirroring the metastasis result.
+
+
+
+
+                                     Speculative modeling only. No clinical claims. No medical advice. |   16
+  Figure 7. (a) Effect of removing each layer from MAIN. (b) Effect of adding each layer alone to the core model. (c) Effect of
+  changing sponge parameters. All on P(seizure-free 12 months), percentage points, 95% CIs.
+
+  3.11 Cell shading
+  This section reports the results for the provisional cell-shading definition (Section 2.7). All statements about
+  shading are conditional on that definition.
+  Table 19. Cel-band occupancy versus event weight (10,000 brains per scenario, 730 days).
+Cel band                              Share of brain-days        Share of event weight         Share of brain-days      Share of event weight
+                                      (MAIN)                     (MAIN)                        (sponge OFF)             (sponge OFF)
+dark (cleared or held)                4.9%                       1.7%                          1.9%                     0.0%
+quiescent                             73.1%                      0.1%                          62.5%                    0.0%
+active, interictal                    19.0%                      17.7%                         30.5%                    17.1%
+ictal                                 3.0%                       80.5%                         5.1%                     82.8%
+
+
+  Table 20. Effect of the shading variants on outcomes versus MAIN (paired).
+Variant                                                            Δ P(seizure-free 12 m), pp [95% CI]         Δ seizures per person-year [95%
+                                                                                                               CI]
+Observational (default, feedback 0)                                0 (bit-identical on/off/absent)             0
+Coarse bands                                                       0 (bit-identical)                           0
+Coupled, feedback 0.25                                             −0.8 [−1.0, −0.6]                           +0.10 [+0.07, +0.13]
+Coupled, feedback 0.5                                              −1.5 [−1.7, −1.2]                           +0.17 [+0.12, +0.21]
+Coupled, feedback 1.0                                              −3.0 [−3.4, −2.6]                           +0.38 [+0.30, +0.46]
+Coupled, feedback 0.5, sponge OFF (vs sponge-off baseline)         0 (bit-identical)                           0
+
+
+  Reconciliation. The whole-brain shade equalled the aggregate of the parts on every day of every run (0
+  mismatches in 1.13 million person-runs), and the shade raster, band raster and event weight by band were bit-
+  identical between whole-brain and 2- or 3-part runs. The sum over bands equalled the event-weight total in
+  every run.
+  Band occupancy. In MAIN, brain-days were 4.9% dark, 73.1% quiescent, 19.0% active and 3.0% ictal,
+  whereas the event weight was 1.7%, 0.1%, 17.7% and 80.5% respectively: the ictal tone is present 3.0% of the
+  time yet holds about four fifths of all event weight. Without the sponge the ictal band occupied 5.1% of days
+  and held 82.8% of event weight. The mean shade over the last 12 months was 0.255 for seizure-free brains and
+  0.339 for still-seizing brains (cohort mean 0.279, CI 0.278–0.281); with the sponge off the cohort brightened to
+  0.317, and with every trigger removed it fell to 0.264.
+  Around seizures. Across 7,091 seizure events, the whole-brain shade rose slightly over the 10 days before a
+  seizure (0.612 to 0.625 on the previous day), jumped to 0.742 on the seizure day, and decayed below its day
+  −10 level by day 6 (0.594 at day 10). The post-event undershoot reflects post-ictal refractoriness plus sponge
+
+
+                                    Speculative modeling only. No clinical claims. No medical advice. |   17
+soaking. The small pre-event rise is mostly selection, because seizures happen in brighter brains, and should
+not be read as a predictor.
+Does shading change outcomes? Observational shading, switched on, off or absent, and coarser bands made no
+change (bit-identical). The coupled variant, in which a hot brain fills its sponge faster, was harmful in a dose-
+dependent way: −0.8 pp (feedback 0.25), −1.5 pp (0.5) and −3.0 [−3.4, −2.6] pp (1.0), with +0.38 seizures per
+person-year. It was exactly neutral with the sponge off, because shading acts only through the sponge. Shading
+is thus a significant descriptive feature of the reduced states, the events and the reconciled result, but it only
+affects outcomes if it is wired into the sponge.
+
+
+
+
+Figure 8. Provisional cell shading of the whole brain over 730 days. Top: daily cel band (dark: cleared or held; blue: quiescent;
+amber: active; red: ictal) for the 40 most-seizing and 40 seizure-free virtual brains. Bottom: mean whole-brain shade by outcome
+group. Reproduced from the repository chart 07.
+
+
+
+
+                               Speculative modeling only. No clinical claims. No medical advice. |   18
+   Figure 9. Cell shading summaries (provisional definition), regenerated from the data behind repository chart 08. Left: whole-
+   brain shade around 7,091 seizure days. Middle: share of brain-days versus share of event weight by cel band (MAIN). Right:
+   P(seizure-free 12 months) for observational (baseline) and coupled shading variants (95% CI).
+
+   3.12 Agreement with public patterns
+   Table 21. Qualitative comparison with public patterns.
+Public pattern                                          Model result                                                            Status
+A large share of treated people are not seizure-free;   seizure-free 71.4%; residual risk 68.8%; eliminated 2.5%                qualitatively reproduced;
+remission is rare                                                                                                               seizure freedom 1.4 pp above
+                                                                                                                                its band
+Missed medication is the strongest modifiable driver    removal +7.0 [+6.4, +7.6] pp; high report rate 42.1%                    reproduced (the missed-dose
+                                                                                                                                magnitude is an assumption)
+Stress and sleep loss are often reported but have       reports 29.0% and 24.1%; removal +1.8 and +0.6 pp                       reproduced (multipliers
+modest per-exposure effects                                                                                                     anchored on diary ORs)
+Moderate alcohol is neutral; heavy drinking matters     moderate 0 by construction; binge removal +0.7 pp                       input-driven
+Triggers co-occur and stack                             ≥ 1 trigger 81.1%, ≥ 2 47.4%; removal sum 12.4 pp versus all-off        reproduced; positive
+                                                        10.4 pp; stress × missed dose interaction +0.062                        interactions are emergent
+Seizure clusters are common among those still           28.2%                                                                   in band (calibrated)
+seizing (14.9–43%)
+Seizures are heavy-tailed and over-dispersed; EMU       SeizeIT2: pooled inter-seizure-interval CV 2.31; 52% of subjects ≥ 3    qualitative only; model interval
+data show clusters                                      seizures in 24 h (tapered EMU stays); model outpatient cluster rate     CV not computed
+                                                        28.2%
+Photosensitivity and musicogenic epilepsy are           no population effect at realistic prevalence (−0.28 [−0.39, −0.17] pp   input-driven by the rarity
+dramatic but rare                                       even at an unsourced 1%)                                                assumption
+Reported triggers depend on how they are asked          naive versus perceived rule: music 94% versus 0%; weather 61%           qualitatively reproduced
+(16% in clinic records versus 55–89% in checklists)     versus 29%
+SSRI evidence is mixed                                  neutral 0 versus −9.4 pp (exposed)                                      both literatures reproduced by
+                                                                                                                                construction
+Stimulant use associated with fewer, not more, acute    HR 0.73 gives +6.8 [+6.2, +7.4] pp; the ×1.3 premise gives −6.5         by construction; the evidence
+seizures                                                [−7.0, −6.0] pp                                                         base decides the sign
+No trial showed psychedelics inducing seizures;         no-history excess 1.25 per 100,000 (CI −1.2 to 3.7); SSRI arm 38.8      consistent, but driven by
+reports cluster with co-medication                      per 100,000 (no SSRI-only control)                                      assumed magnitudes
+Not reproduced                                          seizure freedom 71.4% (band 60–70%); illness attribution 17.7%          four of nine bands missed
+                                                        (band 6–14%); missed-medication attribution 42.1% (band 7–41%);
+                                                        stress attribution 29.0% (band 30–56%)
+
+
+
+   3.13 Emergent findings
+   Several results were not built into the model and appeared only when the pieces were run together.
+        Triggers are not additive: removal effects sum to 12.4 pp but adding them to a trigger-free cohort gives 8.4
+         pp (Section 3.3).
+        Self-report misattributes: frequently experienced exposures with no causal effect (music, weather,
+         moderate alcohol) are "reported" by 49–94% of people with seizures under the naive rule (Section 3.4).
+
+                                          Speculative modeling only. No clinical claims. No medical advice. |       19
+   Small rate changes amplify: a 30% threshold-style rate rise gives a 57% rise in seizures through the
+    recruitment gate, kindling and the sponge (Section 3.6).
+   The sponge absorbs the stress × sleep-loss synergy (interaction +0.000 with it versus +0.018 without) and
+    its benefit comes from relapse (reawakening) soaking; with a small kill rate it becomes an elimination
+    route (Sections 3.8 and 3.10).
+   The HPA layer lowers seizure freedom only through added load, so removing it helps; kindling changes
+    seizure counts without changing who is seizure-free (Section 3.9).
+   The extra architecture (sponge and layers) does not improve the fit to public targets; the core model fits as
+    many or more bands (Section 3.2).
+   In the all-susceptible music cohort, emotional content rather than music exposure drives the effect
+    (seizure-free 59.1% at 0% versus 10.6% at 100% emotional days).
+   Cell shading concentrates event weight: 3.0% of brain-days carry 80.5% of event weight, shade rises on
+    the seizure day and undershoots afterwards, and shading changes outcomes only if coupled to the sponge.
+   Even with every trigger removed, residual risk stays at 78.7%: seizure-free is not the same as cleared.
+
+4. Discussion
+4.1 Principal findings
+A relational simulation architecture built for a different problem, metastasis, could be ported to seizure
+dynamics, verified (all 50 preflight checks, 117 whole-versus-parts reconciliations with no mismatch, a
+precision target reached in all 117 scenarios) and calibrated to public bands, reproducing 5 of 9 of them.
+Within the model, missed medication dominates the modifiable drivers, triggers stack rather than add, self-
+reported triggers only loosely track causal effects, music matters only for a susceptible minority and then
+through its emotional content, and drug results depend on which body of evidence is assumed. These
+statements describe the model, not people.
+
+4.2 What is calibrated, what is assumed, and what is emergent
+It matters to separate three kinds of agreement with public patterns. Calibrated agreement (seizure freedom,
+cluster days, the survey-reported trigger percentages) is partly forced by fitting, and only 5 of 9 were reached.
+Input-driven agreement follows from assumptions that were set from sources: moderate alcohol and generic
+music have a multiplier of 1.0, neutral SSRI and NSAID scenarios are neutral by construction, the stimulant
+HR scenario helps because it was set to 0.73, and the rarity of photosensitivity and musicogenic epilepsy is
+what limits their population effect. Emergent results (trigger non-additivity, misattribution, non-linear
+amplification, absorption of the stress × sleep synergy by the sponge, and the concentration of event weight in
+the ictal band) were not set directly. Only the third kind carries information beyond the inputs, and even those
+are conditional on the structure of the model.
+
+4.3 Evidence-dependent drug results
+The SSRI and stimulant results are mirror images of the evidence assumed: running the general-population
+odds ratio gives a loss of about 9 to 10 pp of seizure freedom, running epilepsy-specific evidence gives none,
+and for stimulants the cohort hazard ratio gives a gain of about 7 pp while the assumed threshold-lowering
+premise gives a loss of about 6.5 pp. The model is useful here only as a calculator of how far apart two
+literatures are when pushed through the same mechanics; it cannot adjudicate between them, and confounding
+by indication, which likely explains part of the general-population SSRI association, is outside it. Psilocybin
+results are driven entirely by assumed exacerbation and benefit magnitudes. The finding that the antiseizure
+hypothesis produces no detectable benefit at four sessions, and the exacerbation hypothesis a small harm, are
+properties of those assumptions, not evidence about psilocybin.
+
+
+
+                           Speculative modeling only. No clinical claims. No medical advice. |   20
+4.4 Architecture observations
+The sponge was the dominant structural element, as it was in the metastasis testbed [27]: removing it cost 10.2
+pp, and its effect came from soaking reawakening attempts of quiescent foci. It also produced a ceiling-like
+behaviour in which residual risk, not elimination, is the usual outcome unless the sponge is given a kill rate.
+Delta reconciliation held bit for bit throughout, including for the shade and the observers, which is the property
+the architecture is designed to guarantee. That the added architecture did not improve the fit to public data is a
+sober result: it changes mechanics and interactions (for example the stress × sleep interaction) without being
+identifiable from the targets used. Cell shading proved a useful descriptive representation, in that it localises
+where event weight sits and how it decays after a seizure, but under the provisional definition it influences
+outcomes only through the sponge.
+
+4.5 Directions
+The most valuable extensions would be to replace the provisional shading definition with the author's own, to
+add ASM switching, age and syndrome structure, to use the signal-level EEG and iEEG hubs (OpenNeuro and
+NEMAR) to constrain discharge dynamics rather than metadata only, to calibrate the attribution rule against
+data on how people form trigger beliefs, to add an SSRI-only control to the no-history psilocybin cohort, and
+to propagate parameter uncertainty, not only Monte Carlo error, into the contrasts.
+
+5. Limitations
+   Speculative toy model. Nothing here is a clinical claim, an epidemiological estimate or medical advice; it
+    must not be used to inform any medical, drug or lifestyle decision.
+   Fit is partial: 5 of 9 bands, seizure freedom 1.4 pp above its band, illness and missed-medication
+    attribution above theirs, stress attribution just below; validation score (0.353) worse than calibration
+    (0.224). The responder fraction and cluster branching are not identifiable from the targets.
+   Confidence intervals describe Monte Carlo error only. They do not include parameter uncertainty,
+    structural uncertainty or the uncertainty of the public inputs.
+   The attribution (self-report) rule and its 1.5 ratio are assumptions, and the calibration to survey percentages
+    depends on them.
+   Many magnitudes are assumptions with no human dose-response data: psilocybin (dose, number and
+    timing of sessions, exacerbation and susceptibility), stimulant ×1.3, NSAID subgroups, recreational drugs
+    ×5, binge ×3, photic ×5, sensory ×1.1, musicogenic multipliers 20 and 2, and the missed-dose effect.
+   The no-history psilocybin cohort achieved 75 per 100,000 (CI 58–97) against a target of 61.44, and its
+    SSRI arm has no SSRI-only control. Its excess estimates are imprecise: the CI for high-dose exacerbation
+    spans −1.2 to 3.7 per 100,000.
+   Cell shading is a provisional definition adopted because none exists in the author's repositories or records;
+    its results are conditional on it. The pre-seizure rise in shade is mostly selection.
+   Not modelled: ASM switching, age, epilepsy syndrome, mortality or SUDEP, treatment gaps in low-
+    income countries, and co-medication beyond the scenarios run.
+   Public data were used at abstract or metadata level (no paywalled full text, no GBD raw downloads that
+    need an account, no EEG signal files); SeizeIT2 data come from medication-tapered epilepsy-monitoring-
+    unit stays and are not outpatient rates. Some survey sources were available only as abstracts.
+   The musicogenic prevalence figure "< 0.003–1%" in the brief had no source and was run only as a labelled
+    upper bound; the realistic figure (about 1 in 10 million) comes from a secondary citation in a review.
+   The model is a single daily-step abstraction with one random-number design; results may be sensitive to
+    structural choices that were not varied.
+
+
+
+
+                            Speculative modeling only. No clinical claims. No medical advice. |   21
+6. Conclusion
+A calibrated relational simulation of seizure dynamics, built on public epilepsy data and the author's own
+architecture, reproduces several qualitative public patterns: high residual risk, missed medication as the leading
+modifiable trigger, stacking of triggers, rarity-limited music and photic effects, and drug results that depend on
+the evidence assumed. It reaches only 5 of 9 public bands quantitatively, the added architecture does not
+improve the fit, and the sponge is the structural element that changes outcomes most. The provisional cell-
+shading layer shows where event weight concentrates but changes outcomes only through the sponge. All
+conclusions are conditional on a toy model with many assumed magnitudes. This is speculative modeling; it
+makes no clinical claims and gives no medical advice.
+
+Data and code availability
+The code (code/), calibration files and logs, per-scenario summaries and paired contrasts for all 117 scenarios, per-
+person run records, final observables, the update-sequence log, the preflight record, the public-data documentation
+(PUBLIC_DATA_INPUTS.md), the OpenNeuro metadata and the SeizeIT2 event-annotation summaries are in the
+project directory epilepsy-sim, which is held as a local git repository; a public GitHub repository under
+caitlynrandels-del is planned and its URL will be added once it exists. The scripts used for this manuscript
+(analysis_epi.py, build_part1–4.py, mk.sh) regenerate every figure and number from those files. Public inputs are
+CC0 (OpenNeuro) or openly accessible pages and abstracts (Tables 2 and 3). The framework documents are in the
+author's repositories [25,26].
+
+Verification notes
+Every number in this paper was recomputed from the data files. Where earlier summary documents in the repository
+disagree with the files, this paper uses the files: (i) the preflight record lists 50 checks, not 51; (ii) the update-sequence log
+has 207 records (146 calibration iterates, 4 final writes and 57 harness registrations), not 197; (iii) the paired all-triggers-
+off contrast is +10.4 pp [9.7, 11.0] with 0.80 fewer seizures per person-year (the earlier +10.1 pp and 0.89 were differences
+of unpaired means); (iv) observer spill was zero in 113 of 117 scenarios, not all; (v) only CORE_free validates better than
+MAIN by composite score (0.282 versus 0.353), whereas CORE_anchored scores worse (0.385).
+
+References
+1. GBD 2021 Epilepsy Collaborators. [Global, regional and national burden of epilepsy, 1990–2021.] Lancet Public Health.
+    2025;10(3):e203–e227. doi:10.1016/S2468-2667(24)00302-5. IHME summary: https://www.healthdata.org/research-
+    analysis/library/global-regional-and-national-burden-epilepsy-1990-2021
+2. World Health Organization. Epilepsy (fact sheet), 7 February 2024.
+    https://www.who.int/news-room/fact-sheets/detail/epilepsy. Accessed 26 November 2026.
+3. Fiest KM, et al. Prevalence and incidence of epilepsy: a systematic review and meta-analysis of international studies.
+     Neurology. 2017. https://pmc.ncbi.nlm.nih.gov/articles/PMC5272794/
+4. Chen Z, et al. Treatment outcomes in patients with newly diagnosed epilepsy treated with established and new antiepileptic
+     drugs: a 30-year longitudinal cohort study. JAMA Neurol. 2018;75:279. https://pmc.ncbi.nlm.nih.gov/articles/PMC5885858/
+5. Kwan P, Brodie MJ. Early identification of refractory epilepsy. N Engl J Med. 2000;342:314–319.
+    https://www.nejm.org/doi/full/10.1056/NEJM200002033420503 (abstract).
+6. Kwan P, et al. [ILAE task-force definition of drug-resistant epilepsy.] Epilepsia. 2010.
+    https://www.ilae.org/files/ilaeGuideline/Definition-of-Drug-Resistant-Epilepsy-2009-1528-1167.2009.02397.pdf
+7. Frucht MM, et al. [Seizure precipitants, 400 patients, US tertiary centre.] Epilepsia. 2000. doi:10.1111/j.1499-
+     1654.2000.001534.x (abstract).
+8. Sperling MR, et al. [Seizure precipitants, 200 patients, Thomas Jefferson University.] 2008. PubMed 17977026.
+9. Nakken KO, et al. [Self-reported seizure precipitants, n = 794, Norway.] 2005. PubMed 16138128.
+10. [Seizure precipitants, 154 patients, Nanjing.] 2017. doi:10.3760/cma.j.issn.1006-7876.2017.04.005 (abstract).
+11. [Self-reported seizure precipitants, 405 patients, AIIMS, India.] Seizure. 2013.
+     https://www.seizure-journal.com/article/S1059-1311(13)00177-5/fulltext
+
+
+                                Speculative modeling only. No clinical claims. No medical advice. |   22
+12. [Seizure precipitants, 546 patients, Saudi Arabia.] 2020;41(8):828. https://smj.org.sa/content/41/8/828
+13. [EpiWatch app, self-reported triggers, 177 reporting.] Neurology. 2017;88(16 Suppl):S37.002 (abstract).
+14. [Triggers documented in clinic records, 1,975 patients.] Neurology. 2023. doi:10.1212/WNL.0000000000203555.
+15. Haut SR, et al. [Prospective diary study of seizure precipitants, 71 adults, 15,179 diary days.] 2007. PubMed 17998482.
+16. Epilepsy Foundation. Seizure triggers; missed medicines; drug abuse; photosensitivity. https://www.epilepsy.com/what-is-
+     epilepsy/seizure-triggers ; https://www.epilepsy.com/what-is-epilepsy/seizure-triggers/photosensitivity. Accessed 26
+     November 2026.
+17. Maguire MJ. Music and epilepsy: a critical review. Epilepsia. 2012. doi:10.1111/j.1528-1167.2012.03523.x (cites Critchley
+     1977 for ~1 in 10,000,000).
+18. [Antidepressants and seizure risk: meta-analysis.] Eur J Clin Pharmacol. 2023. PubMed 37996536.
+19. [SSRIs in people with epilepsy:] https://pmc.ncbi.nlm.nih.gov/articles/PMC10514547/ ; Epilepsy Behav. 2016 review.
+20. Brikell I, et al. [ADHD medication periods and acute seizures in people with a seizure history.] Epilepsia. 2019.
+     https://pmc.ncbi.nlm.nih.gov/articles/PMC6365170/
+21. [NSAIDs and seizures:] Hitchings (SGUL open-access PDF); PubMed 7202518; doi:10.2478/joepi-2024-0001;
+     doi:10.1016/j.eplepsyres.2017.02.003.
+22. Freidel et al. [Psychedelics and seizures.] Front Pharmacol. 2024. https://pmc.ncbi.nlm.nih.gov/articles/PMC10811552/
+23. Soto-Angona et al. [Scoping review of psychedelics and seizures.] 2024. PubMed 38917636.
+24. Simonsson et al. [Psychedelic-related seizures in lifetime users, n = 613.] https://pmc.ncbi.nlm.nih.gov/articles/PMC9627432/
+25. Randels C. Oroboro / consciousness-mapping repository (Oroboro_Framework_Summary, Sponge_Absorption_Mechanic,
+     Operational_Update_Sequence, Oroboro_Metastasis_Architecture_Testbed, NaCl_Polarity_Mesh_Research_Note). GitHub:
+     caitlynrandels-del/Oroboro. Read 26 November 2026.
+26. Randels C. metastatic-cascade-analysis (model, v4 summary, Operational_Update_Sequence). GitHub:
+     caitlynrandels-del/metastatic-cascade-analysis. Read 26 November 2026.
+27. Randels C. A stochastic cascade model of metastatic dissemination calibrated to multiple public databases: effects of an
+     absorptive buffer and optional domain layers at equal precision, and reproducibility. Manuscript, November 2026.
+28. SeizeIT2 wearable EEG dataset, OpenNeuro ds005873 v1.1.0 (CC0). doi:10.18112/openneuro.ds005873.v1.1.0.
+29. US Centers for Disease Control and Prevention. Epilepsy data and statistics (facts and stats).
+     https://www.cdc.gov/epilepsy/data-research/facts-stats/ ; MMWR 2015 report
+     https://www.cdc.gov/mmwr/volumes/67/wr/mm6715a1.htm. Accessed 26 November 2026.
+30. [Stress and seizures: narrative review] doi:10.1111/epi.12377; cortisol/HPA review, PubMed 31129236; SMILE randomized
+     trial, Neurology doi:10.1212/wnl.0000000000005109 (abstracts).
+31. Epilepsy Action. Photosensitive epilepsy. https://www.epilepsy.org.uk/info/seizure-triggers/photosensitive-epilepsy ;
+     photosensitivity FAQ paper, https://pmc.ncbi.nlm.nih.gov/articles/PMC11995705/
+32. Herzog AG, et al. [Catamenial epilepsy patterns, 1997; NIH Progesterone Trial analysis.] Seizure. 2015. https://www.seizure-
+     journal.com/article/S1059-1311(15)00052-7/fulltext
+33. [Weather and seizures: case-crossover study] doi:10.1111/epi.13776; 2024 admissions study,
+     https://pmc.ncbi.nlm.nih.gov/articles/PMC11204309/
+34. Hamerle M, et al. [Alcohol and seizures.] Front Neurol. 2018.
+     https://www.frontiersin.org/journals/neurology/articles/10.3389/fneur.2018.00401/full ; PubMed 29705654.
+35. [Seizure cluster literature:] Haut SR, et al. Epilepsia 2022 (LGS Foundation PDF); Seizure 2018 review, https://www.seizure-
+     journal.com/article/S1059-1311(18)30112-2/fulltext ; doi:10.1111/epi.13465.
+36. Osorio I, et al. [Seizure self-triggering and heavy-tailed inter-seizure intervals.] Phys Rev E. 2010;82:021919.
+     https://arxiv.org/abs/0712.3929
+37. [Mozart K.448 and epilepsy:] meta-analysis, PubMed 32449680; Sci Rep. 2023, https://www.nature.com/articles/s41598-
+     023-30206-w ; Seizure. 2024 crossover RCT (abstracts).
+38. Fiest KM, et al. Depression in epilepsy: a systematic review and meta-analysis. Neurology. 2013.
+     https://pmc.ncbi.nlm.nih.gov/articles/PMC3589287/
+39. Case report of intracranially recorded seizures after a large recreational mushroom dose (ResearchGate listing, 2023; abstract
+     only).
+40. Balabandian et al. [Psilocin anticonvulsant effects in mice.] Pharmacol Res Perspect. 2025. doi:10.1002/prp2.70079.
+
+
+
+                                Speculative modeling only. No clinical claims. No medical advice. |   23
+41. [Systematic review of cocaine and seizures.] Drug Alcohol Depend. doi:10.1016/j.drugalcdep.2013.08.019.
+42. OpenNeuro / NEMAR public datasets (CC0): ds003029 (Li et al.), ds004100 (Bernabei et al.), ds003876, ds005398, and
+     metadata for ds004752, ds003844, ds003555, ds004469, ds003498. https://openneuro.org ; https://nemar.org. Queried 26
+     November 2026.
+Text in square brackets describes the topic of a source whose full bibliographic title was not recorded in the project files; it is not a title.
+
+
+
+
+                                   Speculative modeling only. No clinical claims. No medical advice. |    24
+
