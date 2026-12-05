@@ -89,3 +89,8 @@ Architecture testbed, not a calibrated clinical predictor. Some initial literatu
 - Ledger only (not feeding the loop): Levy (the `levy_band` shading layer is observational), Transcriber/Dictator (only with `record=True`), and Genesis (registered once). Delta reconciliation is an accounting check, not an in-step damper.
 - Absent: NaCl polarity mesh / dream-catcher odd loops, mesh-consensus seating, PrinciplesGate, and Levy-pulse damping.
 - A full rebuild on the [one-loop pipeline](https://github.com/caitlynrandels-del/Oroboro/blob/main/research/PIPELINE.md) would change a calibrated, 24-page study, so it was not done in this pass. `python3 code/preflight.py data/calibration/params_FULL_anchored.json` was re-run on 27 Nov 2026: **50/50 PASS**.
+
+## Copyright / License
+Copyright (c) 2026 Caitlyn Connor Randels. All rights reserved.
+
+Viewing and interacting with the site at https://ccrandels.com/ is permitted. Copying, modifying, redistributing, or reusing the code, design, data, or concepts (including Oroboro, Orb logic, Unified System, and RMF) without written permission is prohibited.
